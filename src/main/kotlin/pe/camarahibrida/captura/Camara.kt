@@ -85,9 +85,14 @@ class Camara(context: Context, private val ui: Pantalla) {
     private var avisadoEspacio = false
     private var exportando = false
 
+    /** Sin permiso, Android oculta datos de la cámara (calibración de color, distancia de enfoque). */
+    private var leidaConPermiso = false
+
     fun iniciar() {
         handler.post {
             try {
+                leidaConPermiso = hayPermiso()
+                elegida = null
                 val e = elegir()
                 if (e == null) {
                     ui.errorCamara("Este móvil no tiene una cámara trasera con RAW y control manual.")
@@ -170,15 +175,10 @@ class Camara(context: Context, private val ui: Pantalla) {
 
         val rangoIso = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return null
         val rangoTiempo = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) ?: return null
-        val modos = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
-        val distanciaMinima = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-        val modoAf = when {
-            distanciaMinima == 0f -> CameraMetadata.CONTROL_AF_MODE_OFF
-            CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE in modos ->
-                CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-            CameraMetadata.CONTROL_AF_MODE_AUTO in modos -> CameraMetadata.CONTROL_AF_MODE_AUTO
-            else -> CameraMetadata.CONTROL_AF_MODE_OFF
-        }
+        val modoAf = elegirEnfoque(
+            c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE),
+            c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.toList().orEmpty(),
+        )
         val capacidades = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
         val modosAwb = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: intArrayOf()
         return Elegida(
@@ -200,11 +200,20 @@ class Camara(context: Context, private val ui: Pantalla) {
         )
     }
 
+    private fun hayPermiso() =
+        contexto.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
     @SuppressLint("MissingPermission")
     private fun abrirSiSePuede() {
+        if (!activa || superficie == null || estado != Estado.CERRADA || !hayPermiso()) return
+        if (!leidaConPermiso) {
+            // La primera lectura fue antes de dar el permiso y está incompleta. `iniciar` vuelve a
+            // elegir, y al terminar se llama de nuevo aquí.
+            iniciar()
+            handler.post { abrirSiSePuede() }
+            return
+        }
         val e = elegida ?: return
-        if (!activa || superficie == null || estado != Estado.CERRADA) return
-        if (contexto.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         val esta = ++generacion
         cambiar(Estado.ABRIENDO)
         try {

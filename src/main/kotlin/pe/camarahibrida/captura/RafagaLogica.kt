@@ -1,5 +1,6 @@
 package pe.camarahibrida.captura
 
+import android.hardware.camera2.CameraMetadata
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -24,6 +25,14 @@ data class CamaraCandidata(
 fun elegirCamara(camaras: List<CamaraCandidata>): CamaraCandidata? {
     val utiles = camaras.filter { it.trasera && it.raw }
     return utiles.firstOrNull { it.esPrincipal } ?: utiles.maxByOrNull { it.areaSensorMm2 }
+}
+
+/** Enfoque continuo si existe. Solo se apaga en lentes fijas (0); una distancia desconocida (null) no lo es. */
+fun elegirEnfoque(distanciaMinima: Float?, modos: List<Int>): Int = when {
+    distanciaMinima == 0f -> CameraMetadata.CONTROL_AF_MODE_OFF
+    CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE in modos -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+    CameraMetadata.CONTROL_AF_MODE_AUTO in modos -> CameraMetadata.CONTROL_AF_MODE_AUTO
+    else -> CameraMetadata.CONTROL_AF_MODE_OFF
 }
 
 /** Tamaño de vista previa: el 4:3 más grande hasta 1440×1080; si no hay, el mayor hasta 1920×1440. */

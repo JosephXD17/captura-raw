@@ -86,4 +86,19 @@ class RafagaLogicaTest {
     fun orientacionExif() {
         assertEquals(listOf(1, 6, 3, 8), listOf(0, 90, 180, 270).map { orientacionExif(it) })
     }
+
+    // 0 = OFF, 1 = AUTO, 4 = CONTINUOUS_PICTURE (constantes de CameraMetadata).
+    @Test
+    fun enfoqueContinuoAunqueNoSeSepaLaDistanciaMinima() {
+        // Sin permiso, Android oculta la distancia mínima: no saberla no es una lente fija.
+        assertEquals(4, elegirEnfoque(null, listOf(0, 1, 2, 3, 4)))
+        assertEquals(4, elegirEnfoque(10f, listOf(0, 1, 2, 3, 4)))
+        assertEquals(1, elegirEnfoque(10f, listOf(0, 1)))
+    }
+
+    @Test
+    fun enfoqueApagadoSoloEnLenteFija() {
+        assertEquals(0, elegirEnfoque(0f, listOf(0, 1, 4)))
+        assertEquals(0, elegirEnfoque(null, listOf(0)))
+    }
 }
